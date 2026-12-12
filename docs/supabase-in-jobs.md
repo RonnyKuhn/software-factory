@@ -36,6 +36,7 @@ free -h                  # 8 GB RAM is enough for one job at a time
 systemctl stop software-factory
 docker ps --format '{{.Names}}'          # sf-caddy, previews, possibly a running job
 docker stop $(docker ps -q)
+docker rm $(docker ps -aq)               # the installer also refuses stopped containers; sf-caddy and previews are recreated by the runner
 ```
 
 Wait until no job is running. Check this first with `docker ps`; a job you stop mid-run ends as "failed" and needs a comment on its issue to retry.
@@ -44,9 +45,9 @@ Wait until no job is running. Check this first with `docker ps`; a job you stop 
 
 ```bash
 cd /tmp
-SYSBOX_VERSION=0.6.7   # newest version from the releases page
-wget "https://downloads.nestybox.com/sysbox/releases/v${SYSBOX_VERSION}/sysbox-ce_${SYSBOX_VERSION}-0.linux_amd64.deb"
-apt-get install -y jq "./sysbox-ce_${SYSBOX_VERSION}-0.linux_amd64.deb"
+SYSBOX_VERSION=0.7.2   # newest version from the releases page
+wget "https://github.com/nestybox/sysbox/releases/download/v${SYSBOX_VERSION}/sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb"
+apt-get install -y jq "./sysbox-ce_${SYSBOX_VERSION}.linux_amd64.deb"
 ```
 
 **A4. Check that Sysbox works.**
@@ -60,7 +61,7 @@ docker run --rm --runtime=sysbox-runc alpine echo ok    # prints ok
 Docker inside Docker, the thing the jobs will do:
 
 ```bash
-docker run --rm --runtime=sysbox-runc docker:dind sh -c \
+docker run --rm --runtime=sysbox-runc -e DOCKER_HOST=unix:///var/run/docker.sock docker:dind sh -c \
   'dockerd >/tmp/d.log 2>&1 & for i in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done; docker run --rm hello-world'
 ```
 
@@ -69,7 +70,7 @@ You should see "Hello from Docker!". If not, stop here: Parts B to D depend on i
 **A5. Bring the rest back up.**
 
 ```bash
-docker start sf-caddy 2>/dev/null || true   # previews come back on their own once the runner runs
+# Nothing to do: the runner recreates sf-caddy and the previews when it starts (Part D).
 ```
 
 Leave the Factory stopped until Part D.
