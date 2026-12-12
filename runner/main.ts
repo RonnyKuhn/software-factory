@@ -21,6 +21,8 @@ export type Config = {
   image: string;
   dataDir: string;
   containerMemory: string;
+  /** Bau- und Abnahme-Jobs bekommen einen eigenen Docker-Daemon (z. B. für lokale Supabase). Braucht Sysbox auf dem Server und maxParallel: 1. */
+  dockerInJobs?: boolean;
   /** Wie oft die Abnahme zurück in die Entwicklung geben darf. Danach entscheidet der Mensch. */
   maxReworks: number;
   /** GitHub-Nutzer, deren Kommentare die Factory als Antwort oder Änderungswunsch annimmt (zusätzlich zum eigenen Login) */
@@ -384,11 +386,17 @@ async function launch(cfg: Config, repo: string, issue: Issue, phase: Phase, mod
 
   const ghToken = (await gh(["auth", "token"])).trim();
   const authVar = process.env.CLAUDE_CODE_OAUTH_TOKEN ? "CLAUDE_CODE_OAUTH_TOKEN" : "ANTHROPIC_API_KEY";
+  // Ein Cache-Volume für die Images des inneren Docker (Supabase ~2 GB). Nur ein Job darf es gleichzeitig nutzen,
+  // das garantiert maxParallel: 1 (wird beim Start geprüft).
+  const dockerArgs = cfg.dockerInJobs && phase !== "check"
+    ? ["--runtime", "sysbox-runc", "-e", "FACTORY_DOCKER=1", "-v", "sf-dind-cache:/var/lib/docker"]
+    : [];
   await docker(["rm", "-f", name]).catch(() => {});
   await docker([
     "run", "-d", "--name", name,
     "--label", "software-factory=1", "--label", `sf.repo=${repo}`, "--label", `sf.issue=${issue.number}`, "--label", `sf.phase=${phase}`, "--label", `sf.mode=${mode}`,
     ...agentLimits(cfg),
+    ...dockerArgs,
     "-e", `REPO=${repo}`, "-e", `ISSUE=${issue.number}`, "-e", `BRANCH=factory/${issue.number}`,
     "-e", `MODEL=${cfg.model}`, "-e", `WORKFLOW=${cfg.workflow}`, "-e", `PHASE=${phase}`, "-e", `MODE=${mode}`,
     "-e", "GH_TOKEN", "-e", authVar, // Werte kommen aus der Umgebung, nicht aus der Kommandozeile
@@ -794,6 +802,10 @@ async function main() {
   let cfg = loadConfig();
   if (!process.env.CLAUDE_CODE_OAUTH_TOKEN && !process.env.ANTHROPIC_API_KEY) {
     log("config:error", { error: "Weder CLAUDE_CODE_OAUTH_TOKEN noch ANTHROPIC_API_KEY gesetzt" });
+    process.exit(1);
+  }
+  if (cfg.dockerInJobs && cfg.maxParallel !== 1) {
+    log("config:error", { error: "dockerInJobs braucht maxParallel: 1 (der Docker-Cache darf nur von einem Job gleichzeitig benutzt werden)" });
     process.exit(1);
   }
   if (process.env.CLAUDE_CODE_OAUTH_TOKEN && process.env.ANTHROPIC_API_KEY) {
