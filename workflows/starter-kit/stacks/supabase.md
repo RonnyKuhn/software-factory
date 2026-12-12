@@ -13,7 +13,8 @@ Gilt, wenn `docs/stack.md` unter „Stack-Packs" `supabase` nennt.
 - Der Service-Role-Key gehört nie in Client-Code.
 
 ## Tests in der Factory
-- Kein echtes Supabase im Job. Supabase-Client in Tests mocken, Migrationen als Datei prüfen (Syntax, RLS vorhanden).
+- **Läuft im Job eine lokale Supabase** (gestartet über `services` in `.factory/setup.json`, erkennbar an gesetzter `NEXT_PUBLIC_SUPABASE_URL` und `/work/services.log`): Migrationen lokal mit `pnpm exec supabase db reset` anwenden und Integrationstests gegen genau diese lokale Instanz schreiben und ausführen (RLS, Trigger, Auth-Hooks, Storage, E-Mails über Mailpit). Nie gegen Cloud-Projekte, nie mit Produktions-Zugangsdaten. Läuft sie nicht, obwohl `services` gesetzt ist: `/work/services.log` lesen und das Problem melden, statt zu mocken.
+- **Ohne lokale Supabase:** Supabase-Client in Tests mocken, Migrationen als Datei prüfen (Syntax, RLS vorhanden) und im PR deutlich vermerken, dass das Datenbankverhalten ungeprüft ist.
 - Im PR vermerken, welche Migrationen beim Merge angewendet werden müssen.
 
 ## Login

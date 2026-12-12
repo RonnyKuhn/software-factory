@@ -49,6 +49,23 @@ if [ "$PHASE" != "check" ] && [ -f .factory/setup.json ]; then
   fi
 fi
 
+# Lokale Dienste (z. B. Supabase) für Bau und Abnahme, nur wenn der Runner Docker freigeschaltet hat (dockerInJobs).
+# Das services-Kommando darf KEY=value-Zeilen nach /work/services.env schreiben; sie werden für den Agenten exportiert.
+if [ "$PHASE" != "check" ] && [ "${FACTORY_DOCKER:-0}" = "1" ] && [ -f .factory/setup.json ]; then
+  SERVICES=$(jq -r '.services // empty' .factory/setup.json)
+  if [ -n "$SERVICES" ]; then
+    log "Starte Docker und Dienste: $SERVICES"
+    rm -f /work/services.env
+    if sudo -n /usr/local/bin/factory-start-docker > /work/services.log 2>&1 \
+       && bash -lc "$SERVICES" >> /work/services.log 2>&1; then
+      if [ -f /work/services.env ]; then set -a; . /work/services.env; set +a; fi
+      log "Dienste laufen"
+    else
+      log "Dienste konnten nicht starten (siehe /work/services.log), der Agent kümmert sich"
+    fi
+  fi
+fi
+
 export FACTORY_DEFAULT_BRANCH="$DEFAULT_BRANCH"
 MODE="${MODE:-new}"
 

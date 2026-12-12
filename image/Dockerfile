@@ -12,6 +12,20 @@ RUN apt-get update -qq \
  && apt-get update -qq && apt-get install -y -qq gh \
  && rm -rf /var/lib/apt/lists/*
 
+# Docker-Engine für Jobs mit lokalen Diensten (z. B. Supabase). Nur nutzbar, wenn der Runner den Job
+# unter der Sysbox-Runtime startet (Konfiguration: dockerInJobs). pwuser darf genau ein Kommando als root
+# ausführen: das Startskript factory-start-docker. Unter Sysbox ist das root in einem User-Namespace, nicht root auf dem Server.
+RUN install -m 0755 -d /etc/apt/keyrings \
+ && curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc \
+ && chmod a+r /etc/apt/keyrings/docker.asc \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/docker.list \
+ && apt-get update -qq \
+ && apt-get install -y -qq --no-install-recommends docker-ce docker-ce-cli containerd.io iptables sudo \
+ && rm -rf /var/lib/apt/lists/* \
+ && usermod -aG docker pwuser \
+ && echo 'pwuser ALL=(root) NOPASSWD: /usr/local/bin/factory-start-docker' > /etc/sudoers.d/factory-docker \
+ && chmod 0440 /etc/sudoers.d/factory-docker
+
 # Playwright als globales Paket (Browser sind im Basis-Image schon vorhanden)
 RUN npm install -g playwright@1.65.0 && npm cache clean --force
 ENV NODE_PATH=/usr/lib/node_modules

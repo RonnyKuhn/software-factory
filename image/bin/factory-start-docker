@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Startet den Docker-Daemon in einem Job-Container. Funktioniert nur unter der Sysbox-Runtime.
+# Wird von entrypoint.sh per sudo aufgerufen (siehe /etc/sudoers.d/factory-docker).
+set -euo pipefail
+if docker info >/dev/null 2>&1; then exit 0; fi
+nohup dockerd >/var/log/dockerd.log 2>&1 </dev/null &
+for _ in $(seq 1 60); do
+  if docker info >/dev/null 2>&1; then exit 0; fi
+  sleep 1
+done
+echo "dockerd ist nicht innerhalb von 60 s gestartet:" >&2
+tail -n 30 /var/log/dockerd.log >&2
+exit 1
