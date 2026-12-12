@@ -26,8 +26,10 @@ RUN install -m 0755 -d /etc/apt/keyrings \
  && echo 'pwuser ALL=(root) NOPASSWD: /usr/local/bin/factory-start-docker' > /etc/sudoers.d/factory-docker \
  && chmod 0440 /etc/sudoers.d/factory-docker
 
-# Playwright als globales Paket (Browser sind im Basis-Image schon vorhanden)
-RUN npm install -g playwright@1.65.0 && npm cache clean --force
+# Playwright als globales Paket (Browser sind im Basis-Image schon vorhanden).
+# pnpm global, weil Node ab Version 25 kein corepack mehr mitbringt. pnpm wechselt selbst auf die Version
+# aus "packageManager" in der package.json des Projekts (manage-package-manager-versions).
+RUN npm install -g playwright@1.65.0 pnpm@10 && npm cache clean --force
 ENV NODE_PATH=/usr/lib/node_modules
 
 # Factory-Werkzeuge, Playbook und Workflow
