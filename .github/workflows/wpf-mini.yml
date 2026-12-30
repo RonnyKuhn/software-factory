@@ -6,6 +6,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Ein neuer Stand ersetzt einen noch wartenden Lauf auf demselben Branch
+concurrency:
+  group: wpf-mini-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: windows-latest
