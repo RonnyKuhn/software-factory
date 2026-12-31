@@ -8,7 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, lstat
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, readJobFile, redact,
+  buildPrompt, caddyConfig, humanCommentsSinceFactory, lastFactoryMarker, previewDisabled, readJobFile, redact,
   reworksSinceApproval, setFactoryLogin, writeJobFile, type Config,
 } from "./main.ts";
 
@@ -227,4 +227,73 @@ test("Fehlerkommentar enthält keine Server-Dateien und keine Tokens", async () 
     startedAt: "2026-11-11T10:00:00Z", finishedAt: "2026-11-11T10:05:00Z", exitCode: 1 });
   const posted = calls.map((x) => x.stdin).join("\n");
   assert.ok(!posted.includes("GEHEIM"));
+});
+
+test("previewDisabled: nur ein ausdrückliches false schaltet die Vorschau ab", () => {
+  assert.equal(previewDisabled('{"preview": false}'), true);
+  assert.equal(previewDisabled('{"preview": "npm start"}'), false);
+  assert.equal(previewDisabled("{}"), false);
+  assert.equal(previewDisabled("kein json"), false);
+});
+
+// ---------- factory-windows (mit nachgestelltem gh) ----------
+
+const WINDOWS = join(import.meta.dirname, "..", "image", "bin", "factory-windows");
+
+/** Repo mit gepushtem Commit und ein gh, das Läufe aus einer Datei liest: eine Zeile "<id> <status> <ergebnis>", leer = kein Lauf. */
+function windowsRepo(state: string, afterDispatch: string, opts: { push?: boolean; env?: Record<string, string> } = {}) {
+  const d = tmp();
+  const repo = join(d, "repo");
+  const g = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo, stdio: "pipe" });
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", "--bare", join(d, "origin.git")]);
+  g("init", "-q", "-b", "factory/7"); g("remote", "add", "origin", join(d, "origin.git"));
+  g("commit", "-q", "--allow-empty", "-m", "a"); g("push", "-q", "origin", "factory/7");
+  if (opts.push === false) g("commit", "-q", "--allow-empty", "-m", "b");
+  writeFileSync(join(d, "state"), state);
+  mkdirSync(join(d, "bin"));
+  writeFileSync(join(d, "bin", "gh"), `#!/bin/bash
+echo "$*" >> ${d}/calls
+case "$*" in
+  *dispatches*) echo '${afterDispatch}' > ${d}/state ;;
+  */cancel*|*artifacts*|*jobs*) ;;
+  *workflows*runs*) cat ${d}/state ;;
+  *actions/runs/*) cut -d' ' -f2- ${d}/state ;;
+esac
+`, { mode: 0o755 });
+  const r = spawnSync("bash", [WINDOWS], { cwd: repo, encoding: "utf8", env: {
+    ...process.env, PATH: `${join(d, "bin")}:${process.env.PATH}`, REPO: "a/b", FACTORY_WORK: d, FACTORY_WINDOWS_POLL: "0", ...opts.env } });
+  let calls = ""; try { calls = readFileSync(join(d, "calls"), "utf8"); } catch {}
+  return { code: r.status, out: r.stdout + r.stderr, calls };
+}
+
+test("factory-windows verwendet einen grünen Lauf auf demselben Commit wieder", () => {
+  const r = windowsRepo("5 completed success", "");
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!r.calls.includes("dispatches"));
+});
+
+test("factory-windows startet einen Lauf, wenn es keinen gibt oder der letzte rot war", () => {
+  for (const before of ["", "5 completed failure"]) {
+    const r = windowsRepo(before, "6 completed success");
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.calls, /dispatches -f ref=factory\/7/);
+    assert.match(r.out, /actions\/runs\/6/);
+  }
+});
+
+test("factory-windows meldet einen roten Lauf mit Exit 1", () => {
+  assert.equal(windowsRepo("", "6 completed failure").code, 1);
+});
+
+test("factory-windows: ohne freien Runner Exit 75 und Lauf abbrechen", () => {
+  const r = windowsRepo("6 queued -", "", { env: { FACTORY_WINDOWS_QUEUE_MIN: "0" } });
+  assert.equal(r.code, 75, r.out);
+  assert.match(r.calls, /runs\/6\/cancel/);
+});
+
+test("factory-windows verlangt einen gepushten Commit", () => {
+  const r = windowsRepo("5 completed success", "", { push: false });
+  assert.equal(r.code, 2);
+  assert.equal(r.calls, "");
 });

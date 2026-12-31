@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Macht einen Screenshot einer Seite (headless Chromium) und lädt ihn nach GitHub hoch,
+# Macht einen Screenshot einer Seite (headless Chromium) oder nimmt ein vorhandenes Bild und lädt es nach GitHub hoch,
 # damit er im Pull Request angezeigt werden kann. Gibt eine Markdown-Bildzeile aus.
 #
 #   factory-screenshot <url> <name> ["<bildunterschrift>"] [--width 1280] [--height 800]
+#   factory-screenshot <datei.png> <name> ["<bildunterschrift>"]      (z. B. vom Windows-Lauf, siehe factory-windows)
 set -euo pipefail
 
-URL="${1:?URL fehlt}"; NAME="${2:?Name fehlt}"; CAPTION="${3:-$NAME}"
+URL="${1:?URL oder PNG-Datei fehlt}"; NAME="${2:?Name fehlt}"; CAPTION="${3:-$NAME}"
 shift 2; [ $# -gt 0 ] && [[ "$1" != --* ]] && shift
 WIDTH=1280; HEIGHT=800
 while [ $# -gt 0 ]; do
@@ -17,6 +18,10 @@ SLUG=$(echo "$NAME" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | sed 's
 mkdir -p /work/screenshots
 FILE="/work/screenshots/$SLUG.png"
 
+if [ -f "$URL" ]; then
+  [ "$(head -c 8 "$URL" | od -An -tx1 | tr -d ' \n')" = "89504e470d0a1a0a" ] || { echo "$URL ist kein PNG-Bild" >&2; exit 2; }
+  cp "$URL" "$FILE"
+else
 node -e '
 const { chromium } = require("playwright");
 (async () => {
@@ -28,6 +33,7 @@ const { chromium } = require("playwright");
   await browser.close();
 })().catch(e => { console.error(e.message); process.exit(1); });
 ' "$URL" "$FILE" "$WIDTH" "$HEIGHT"
+fi
 
 # Hochladen auf den Branch "factory-assets" (wird bei Bedarf angelegt)
 ASSET_BRANCH="factory-assets"
