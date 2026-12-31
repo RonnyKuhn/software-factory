@@ -9,6 +9,7 @@ Gilt, wenn `docs/stack.md` unter „Stack-Packs" `wpf` nennt. Der Job-Container 
 
 ## UI-Tests und Screenshots
 - FlaUI (`FlaUI.UIA3`) in einem eigenen Testprojekt mit `net10.0-windows`. Der Test startet die echte `.exe`, bedient sie und prüft das sichtbare Ergebnis.
+- Im UI-Testprojekt steht `<IsTestProject Condition="!$([MSBuild]::IsOSPlatform('Windows'))">false</IsTestProject>`. Sonst bricht `dotnet test` für die ganze Solution unter Linux ab, auch wenn alle UI-Tests herausgefiltert sind.
 - Bedienelemente bekommen eine `AutomationProperties.AutomationId`. Danach suchen, nicht nach Texten.
 - Auf Zustände warten (`Retry.WhileFalse`), keine festen Pausen.
 - Screenshots mit `Capture.Element(window)` nach `SCREENSHOT_DIR`, ein sprechender Name pro Zustand.
