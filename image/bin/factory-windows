@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# Lässt den aktuellen, gepushten Commit auf einem Windows-Runner von GitHub Actions bauen und testen
+# (für Apps, die unter Linux nicht starten, z. B. WPF) und holt die Screenshots nach /work/windows/<commit>/.
+# Gedacht als Check in .factory/setup.json:  "windows": "factory-windows"
+#
+#   factory-windows            (im Repo-Ordner aufrufen, nach commit und push)
+#
+# Voraussetzung: .github/workflows/factory-windows.yml auf dem Standard-Branch (Vorlage im Stack-Pack wpf).
+# Ein grüner oder noch laufender Lauf auf demselben Commit wird wiederverwendet und kostet keine zweiten Minuten.
+# Exit: 0 = grün · 1 = Lauf rot · 2 = falsch eingerichtet · 75 = kein Runner oder Zeitlimit (liegt nicht am Code)
+set -euo pipefail
+
+: "${REPO:?}"
+WORKFLOW="${FACTORY_WINDOWS_WORKFLOW:-factory-windows.yml}"
+QUEUE_MIN="${FACTORY_WINDOWS_QUEUE_MIN:-20}"   # so lange auf einen freien Runner warten
+RUN_MIN="${FACTORY_WINDOWS_RUN_MIN:-30}"       # so lange darf der Lauf selbst dauern
+POLL="${FACTORY_WINDOWS_POLL:-15}"
+API="repos/$REPO/actions"
+
+SHA=$(git rev-parse HEAD)
+BRANCH=$(git rev-parse --abbrev-ref HEAD)
+REMOTE=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+if [ "$REMOTE" != "$SHA" ]; then
+  echo "Commit ${SHA:0:7} ist nicht auf origin/$BRANCH gepusht. Windows testet nur, was gepusht ist." >&2
+  exit 2
+fi
+
+# Neuester Lauf auf diesem Commit: "<id> <status> <conclusion>"
+latest() {
+  gh api "$API/workflows/$WORKFLOW/runs?head_sha=$SHA&per_page=1" \
+    --jq '.workflow_runs[0] // empty | "\(.id) \(.status) \(.conclusion // "-")"'
+}
+if ! LAST=$(latest 2>&1); then
+  echo "Workflow $WORKFLOW nicht abrufbar. Er muss auf dem Standard-Branch liegen (Vorlage: Stack-Pack wpf)." >&2
+  echo "$LAST" >&2
+  exit 2
+fi
+read -r RUN STATUS CONCLUSION <<<"$LAST" || true
+
+if [ -n "${RUN:-}" ] && { [ "$STATUS" != "completed" ] || [ "$CONCLUSION" = "success" ]; }; then
+  echo "Vorhandener Windows-Lauf auf ${SHA:0:7} wird verwendet."
+else
+  OLD="${RUN:-0}"; RUN=""
+  if ! OUT=$(gh api -X POST "$API/workflows/$WORKFLOW/dispatches" -f "ref=$BRANCH" 2>&1); then
+    echo "Windows-Lauf konnte nicht gestartet werden (workflow_dispatch in $WORKFLOW auf dem Standard-Branch?):" >&2
+    echo "$OUT" >&2
+    exit 2
+  fi
+  for _ in $(seq 1 20); do
+    sleep "$POLL"
+    read -r RUN STATUS CONCLUSION <<<"$(latest || true)" || true
+    [ -n "${RUN:-}" ] && [ "$RUN" != "$OLD" ] && break
+    RUN=""
+  done
+  [ -n "$RUN" ] || { echo "GitHub hat den gestarteten Windows-Lauf nicht angelegt." >&2; exit 75; }
+fi
+echo "Windows-Lauf: https://github.com/$REPO/actions/runs/$RUN"
+
+give_up() {
+  gh api -X POST "$API/runs/$RUN/cancel" >/dev/null 2>&1 || true
+  echo "$1 Der Lauf wurde abgebrochen. Das liegt nicht am Code: später erneut versuchen, siehe https://www.githubstatus.com" >&2
+  exit 75
+}
+BEGIN=$SECONDS; RUNNING_SINCE=""
+while :; do
+  # Einzelne Aussetzer der API beenden das Warten nicht
+  read -r STATUS CONCLUSION <<<"$(gh api "$API/runs/$RUN" --jq '"\(.status) \(.conclusion // "-")"' 2>/dev/null || echo "unbekannt -")"
+  [ "$STATUS" = "completed" ] && break
+  if [ "$STATUS" = "in_progress" ] && [ -z "$RUNNING_SINCE" ]; then RUNNING_SINCE=$SECONDS; fi
+  if [ -n "$RUNNING_SINCE" ]; then
+    [ $((SECONDS - RUNNING_SINCE)) -lt $((RUN_MIN * 60)) ] || give_up "Der Windows-Lauf dauert länger als $RUN_MIN Minuten."
+  else
+    [ $((SECONDS - BEGIN)) -lt $((QUEUE_MIN * 60)) ] || give_up "Seit $QUEUE_MIN Minuten ist kein Windows-Runner frei."
+  fi
+  sleep "$POLL"
+done
+
+DIR="${FACTORY_WORK:-/work}/windows/${SHA:0:12}"
+rm -rf "$DIR"; mkdir -p "$DIR"
+
+# Screenshots sind auch bei einem roten Lauf nützlich
+ARTIFACT=$(gh api "$API/runs/$RUN/artifacts" --jq '[.artifacts[] | select(.name == "screenshots")][0].id // empty')
+if [ -n "$ARTIFACT" ]; then
+  if gh api "$API/artifacts/$ARTIFACT/zip" > "$DIR/screenshots.zip" && unzip -q -o "$DIR/screenshots.zip" -d "$DIR"; then
+    echo "Screenshots:"; find "$DIR" -name '*.png' | sort
+  else
+    echo "Screenshots konnten nicht geladen werden, sie liegen am Lauf unter \"Artifacts\"."
+  fi
+  rm -f "$DIR/screenshots.zip"
+else
+  echo "Der Lauf hat keine Screenshots hochgeladen."
+fi
+
+if [ "$CONCLUSION" != "success" ]; then
+  for JOB in $(gh api "$API/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id'); do
+    gh api "$API/jobs/$JOB/logs" >> "$DIR/log.txt" 2>/dev/null || true
+  done
+  echo "Windows-Lauf nicht bestanden ($CONCLUSION). Ganzes Protokoll: $DIR/log.txt"
+  { grep -E 'error|Failed|\[FAIL\]|Assert' "$DIR/log.txt" 2>/dev/null || true; } | cut -c1-300 | tail -n 20
+  exit 1
+fi
+echo "Windows-Lauf bestanden auf ${SHA:0:7}."

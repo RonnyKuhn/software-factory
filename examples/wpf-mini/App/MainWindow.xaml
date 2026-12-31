@@ -1,0 +1,11 @@
+<Window x:Class="WpfMini.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WPF Mini" Width="480" Height="280" WindowStartupLocation="CenterScreen">
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock AutomationProperties.AutomationId="CounterText" Text="{Binding Text}"
+                   FontSize="28" HorizontalAlignment="Center" Margin="0,0,0,16" />
+        <Button AutomationProperties.AutomationId="IncrementButton" Content="Hochzählen"
+                FontSize="18" Padding="16,8" Click="OnIncrement" />
+    </StackPanel>
+</Window>

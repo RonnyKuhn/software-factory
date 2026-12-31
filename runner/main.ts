@@ -541,6 +541,20 @@ async function writeCaddy(cfg: Config, previews: Preview[]) {
 
 const previewDir = (cfg: Config, name: string) => join(cfg.dataDir, "previews", name);
 
+/** `"preview": false` in .factory/setup.json: Die App läuft nicht im Browser (z. B. WPF), also keine Vorschau starten. */
+export const previewDisabled = (setupJson: string): boolean => {
+  try { return JSON.parse(setupJson)?.preview === false; } catch { return false; }
+};
+const previewOff = new Map<string, boolean>(); // Commit → Ergebnis, damit nicht jede Minute neu gefragt wird
+async function hasNoPreview(repo: string, sha: string): Promise<boolean> {
+  const known = previewOff.get(sha);
+  if (known !== undefined) return known;
+  const file = await gh(["api", "-H", "Accept: application/vnd.github.raw+json", `repos/${repo}/contents/.factory/setup.json?ref=${sha}`]).catch(() => "");
+  const off = previewDisabled(file);
+  if (file) previewOff.set(sha, off);
+  return off;
+}
+
 /** Startet/aktualisiert Vorschauen für offene Factory-PRs und räumt alte weg. */
 async function syncPreviews(cfg: Config, repo: string, issues: Issue[]) {
   if (!cfg.preview) return;
@@ -549,7 +563,7 @@ async function syncPreviews(cfg: Config, repo: string, issues: Issue[]) {
   const wanted = new Map<number, { url: string; number: number; sha: string }>();
   for (const issue of issues.filter((i) => stageOf(i) === "review")) {
     const pr = JSON.parse(await gh(["pr", "list", "-R", repo, "--head", `factory/${issue.number}`, "--state", "open", "--json", "number,url,headRefOid"]))[0];
-    if (pr) wanted.set(issue.number, { url: pr.url, number: pr.number, sha: pr.headRefOid });
+    if (pr && !(await hasNoPreview(repo, pr.headRefOid))) wanted.set(issue.number, { url: pr.url, number: pr.number, sha: pr.headRefOid });
   }
 
   let changed = !caddyFresh;

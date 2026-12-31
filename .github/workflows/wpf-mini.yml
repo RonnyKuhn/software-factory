@@ -1,0 +1,34 @@
+# Beweis, dass WPF-Apps auf GitHubs Windows-Runner gebaut, bedient und fotografiert werden können.
+name: WPF Mini (Windows)
+on:
+  push:
+    paths: ["examples/wpf-mini/**", ".github/workflows/wpf-mini.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+# Ein neuer Stand ersetzt einen noch wartenden Lauf auf demselben Branch
+concurrency:
+  group: wpf-mini-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: examples/wpf-mini
+    env:
+      SCREENSHOT_DIR: ${{ github.workspace }}\screenshots
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test Core.Tests
+      - run: dotnet test Ui.Tests
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: error

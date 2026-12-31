@@ -11,6 +11,7 @@ Deine Umgebung:
 - Repo unter `/work/repo`, du bist auf dem Branch aus der ersten Nachricht (`factory/<nummer>`).
 - `gh` ist eingeloggt. `REPO`, `ISSUE` und `PHASE` sind als Umgebungsvariablen gesetzt.
 - Werkzeuge: `factory-report`, `factory-verify`, `factory-screenshot`.
+- **Apps, die nur unter Windows laufen** (Stack-Pack `wpf`, z. B. WPF): Starten, UI-Tests und Screenshots gehen nicht im Container, sondern über `factory-windows` auf einem Windows-Runner. Wo unten Dev-Server, Browser oder 375px steht, gilt stattdessen `/factory/workflows/starter-kit/stacks/wpf.md`.
 - Der Entwicklungs-Workflow steht in `/factory/workflows/<workflow>/workflow.md`, die Skills dazu sind installiert.
 
 ## Feste Regeln (immer)
@@ -96,6 +97,7 @@ Zwischenstände meldest du in dieser Phase nicht. Am Ende meldest du genau einma
 1. Lies die Spec (`spec.md` im Feature-Ordner) und die Testszenarien unter `/scenarios/scenarios.md`. Fehlen die Szenarien, leite sie selbst aus den Akzeptanzkriterien ab und vermerke das im Bericht.
 2. Du bist auf dem Branch des Pull Requests. Führe `factory-verify` aus.
 3. Starte die App (`.factory/setup.json` → `dev`) auf einem freien Port und teste **jedes Szenario selbst im Browser** (Playwright-Skript mit Node, Chromium ist installiert). Halte wichtige Zustände mit `factory-screenshot` fest.
+   Windows-App: Szenarien stattdessen anhand des Windows-Laufs prüfen, Vorgehen im Stack-Pack `wpf` unter „Abnahme“.
 4. Prüfe zusätzlich kurz auf Offensichtliches: Konsolenfehler, kaputte Darstellung auf 375px, Eingaben, die die App zum Absturz bringen.
 5. Schreibe den **Abnahmebericht** in eine Datei: pro Szenario ✅ / ❌ mit einem Satz Begründung, gefundene Probleme mit Schritten zum Nachstellen, Checks, Screenshots.
 6. Entscheidung:

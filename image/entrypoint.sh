@@ -66,6 +66,9 @@ if [ "$PHASE" != "check" ] && [ "${FACTORY_DOCKER:-0}" = "1" ] && [ -f .factory/
   fi
 fi
 
+# factory-verify kann bei einem Windows-Lauf (factory-windows) lange warten; ohne das bricht Claude Code Befehle nach 10 Minuten ab
+export BASH_MAX_TIMEOUT_MS="${BASH_MAX_TIMEOUT_MS:-3600000}"
+
 export FACTORY_DEFAULT_BRANCH="$DEFAULT_BRANCH"
 MODE="${MODE:-new}"
 

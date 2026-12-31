@@ -17,6 +17,7 @@ If `docs/stack.md` does not exist, derive the stack from the repo (manifests, co
 2. `features/INDEX.md` → status `In Review`
 3. Recent changes for regression: `git log --oneline -10`, `git log --name-only -5 --format=""`
 4. Browser: Chromium is installed in the container. For Playwright tests use the repo's Playwright setup if it exists.
+5. Windows-only app (stack pack `wpf`): no dev server and no browser. Test through UI tests and `factory-windows`, as described in the stack pack.
 
 ## Workflow
 

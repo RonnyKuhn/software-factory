@@ -49,7 +49,7 @@ Eigener Docker-Container pro Issue
 - **Job-Image** (`image/`): Claude Code, GitHub CLI, git, Node und Chromium (für Tests und Screenshots).
 - **Playbook** (`playbooks/factory.md`): die festen Regeln für jeden Lauf. Stages melden, bei Unklarheit fragen statt raten, Pflicht-Checks, nie selbst mergen.
 - **Workflow** (`workflows/starter-kit/`): wie entwickelt wird. Standard ist der Workflow aus dem [AI Coding Starter Kit](https://github.com/AlexPEClub/ai-coding-starter-kit): `architecture → build → qa` auf Basis deiner Spec, mit getrennten Dateien pro Feature (`spec.md`, `design.md`, `qa-report.md`). Austauschbar, siehe [workflow.md](workflows/starter-kit/workflow.md).
-- **Stack-Packs** (`workflows/starter-kit/stacks/`): Regeln für einen bestimmten Stack (z. B. `nextjs`, `supabase`). Welche gelten, steht in `docs/stack.md` des Projekts. Die Factory ist stack-unabhängig.
+- **Stack-Packs** (`workflows/starter-kit/stacks/`): Regeln für einen bestimmten Stack (z. B. `nextjs`, `supabase`, `wpf`). Welche gelten, steht in `docs/stack.md` des Projekts. Die Factory ist stack-unabhängig.
 - **Lokale Skills** (`local-skills/`): `init` (Projekt aufsetzen inkl. Stack), `write-spec` (Spec im Interview erarbeiten), `to-factory` (an die Factory übergeben). Einmal pro Rechner installieren: `./scripts/install-local-skills.sh`.
 - **Projekt-Vorlage**: [factory-template](https://github.com/AlexPEClub/factory-template), stack-unabhängig. Neues Projekt: `./scripts/new-project.sh mein-projekt`.
 
@@ -105,6 +105,14 @@ Die Factory liest `.factory/setup.json` im Ziel-Repo:
 ```
 
 `/init` legt sie passend zum Stack an. Braucht dein Stack eine andere Laufzeit als Node oder Python, ergänzt `/init` eine `.factory/Dockerfile`, die auf dem Factory-Image aufbaut.
+
+### Windows-Apps (WPF)
+
+WPF startet nicht unter Linux. Für solche Projekte lässt der Check `factory-windows` den gepushten Commit auf einem Windows-Runner von GitHub Actions bauen und per UI-Test bedienen und holt die Screenshots zurück. Einrichtung (Workflow-Datei, `setup.json`, UI-Tests): [Stack-Pack wpf](workflows/starter-kit/stacks/wpf.md), lauffähiges Beispiel: [examples/wpf-mini](examples/wpf-mini).
+
+- In privaten Repos verbrauchen die Läufe Actions-Minuten, in öffentlichen sind sie kostenlos.
+- Eine Vorschau im Browser gibt es nicht (`"preview": false`).
+- Legt die Factory selbst Workflow-Dateien an oder ändert sie, braucht ihr GitHub-Login den Scope `workflow`: `gh auth refresh -s workflow`.
 
 ## Claude-Abo: was ist erlaubt?
 
